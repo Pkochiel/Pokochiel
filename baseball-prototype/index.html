@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>打席プロトタイプ</title>
+<meta name="claude:search" content="野球の打席だけを遊べるブラウザゲームのプロトタイプ。マウスやタッチでミートカーソル(PCI)を動かし、タイミングを合わせてスイングすると、打球速度・打球角度・ヒット確率がその場で表示される。夜の球場をキャッチャー後方から見た視点で、投手のズレの円と打者のPCIの円を重ねて確認できる。MLB The Showやパワプロのような打撃システムの検証用ツール。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0c3527;--bg2:#082a1e;--ink:#f3efe4;--mut:#b4c6ba;--red:#e5392f;--clay:#c46d40;--line:rgba(243,239,228,.16)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header{padding:22px 0 14px}
+h1,h2,.big{font-family:"Dela Gothic One","Noto Sans JP",sans-serif;font-weight:400;line-height:1.05;margin:0}
+h1{font-size:clamp(28px,4.4vw,44px)}
+h1 span{color:var(--red)}
+header p{margin:8px 0 0;color:var(--mut);max-width:70ch}
+.game{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:880px){.game{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;border-radius:14px;overflow:hidden;background:#04140d;aspect-ratio:4/3;touch-action:none;cursor:crosshair;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.stage canvas{display:block;width:100%;height:100%}
+.under{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;color:var(--mut);font-size:14px}
+.under kbd{background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font:13px/1.4 system-ui;color:var(--ink)}
+#swingBtn{display:none;width:100%;margin-top:10px;font:20px "Dela Gothic One",sans-serif;padding:18px;border-radius:12px;border:0;background:var(--red);color:#fff}
+@media(pointer:coarse){#swingBtn{display:block}.under .desk{display:none}}
+.panel{background:var(--bg2);border-radius:14px;padding:16px;display:grid;gap:14px}
+.lab{font-size:13px;color:var(--mut);margin-bottom:6px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{font:inherit;font-size:15px;color:var(--ink);background:transparent;border:0;border-inline-start:1px solid var(--line);min-height:44px;cursor:pointer}
+.seg button:first-child{border-inline-start:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg2);font-weight:700}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.chk{display:flex;gap:8px;align-items:center;min-height:32px;cursor:pointer;font-size:15px}
+.chk input{width:20px;height:20px;accent-color:var(--red)}
+select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px}
+.res{border-top:1px solid var(--line);padding-top:12px}
+.res .big{font-size:30px}
+.res .sub{color:var(--mut);font-size:14px;margin-top:4px;min-height:1.5em}
+.badge{display:inline-block;background:var(--red);color:#fff;font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;margin-inline-start:8px;vertical-align:middle;font-family:"Noto Sans JP",sans-serif}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 14px;margin-top:10px}
+.kv div{white-space:nowrap;display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding-bottom:4px;font-size:14px}
+.kv b{font-variant-numeric:tabular-nums}
+.xba{margin-top:10px}
+.bar{height:10px;border-radius:5px;background:rgba(243,239,228,.12);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--red);width:0;transition:width .4s}
+#field{width:100%;aspect-ratio:6/5;display:block;border-radius:10px;background:#0a3224}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btns button{font:inherit;font-size:14px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+section{padding:28px 0}
+.band{background:var(--bg2)}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.stat{border-top:3px solid var(--ink);padding-top:8px}
+.stat.hot{border-color:var(--red)}
+.stat .big{font-size:34px;font-variant-numeric:tabular-nums}
+.stat small{display:block;color:var(--mut);font-size:13px}
+.log{margin-top:18px;font-size:14px;color:var(--mut);display:grid;gap:4px}
+.log div{border-bottom:1px solid var(--line);padding-bottom:4px}
+.tune{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 24px}
+.tune label{display:grid;gap:4px;font-size:14px}
+.tune label span{display:flex;justify-content:space-between;color:var(--mut)}
+.tune input[type=range]{width:100%;accent-color:var(--red);height:28px}
+.model{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+.model div{border-top:3px solid var(--clay);padding-top:10px}
+.model h3{margin:0 0 6px;font-size:17px}
+.model p{margin:0;color:var(--mut);font-size:15px}
+pre{overflow-x:auto;background:#04140d;border-radius:10px;padding:14px;font-size:13px;line-height:1.6;color:var(--ink)}
+footer{color:var(--mut);font-size:13px;padding:20px 0 40px}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <h1>打席プロトタイプ <span>2つの円</span></h1>
+  <p>投手の「ズレの円」と打者の「PCIの円」、そしてタイミング。この3つだけで打席の対決を組み立てた検証用モデルです。凡打に納得できるかを、毎球表示される打球速度・角度・ヒット確率で確かめてください。</p>
+</header>
+
+<main class="wrap">
+  <div class="game">
+    <div>
+      <div class="stage" id="stage"><canvas id="cv" aria-label="打席画面"></canvas></div>
+      <button id="swingBtn" type="button">スイング</button>
+      <div class="under">
+        <span class="desk">マウスでPCIを移動、<kbd>クリック</kbd>か<kbd>Space</kbd>でスイング。<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd>でスイングの種類、<kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd>で予測。</span>
+        <span>結果が出たらもう一度押すと次の球へ。</span>
+      </div>
+    </div>
+
+    <aside class="panel">
+      <div>
+        <div class="lab">スイングの種類</div>
+        <div class="seg" id="segSwing">
+          <button type="button" data-v="c">ミート</button>
+          <button type="button" data-v="n">通常</button>
+          <button type="button" data-v="p">強振</button>
+        </div>
+      </div>
+      <div>
+        <div class="lab">予測（Ambush）：コースを張る</div>
+        <div class="seg" id="segAmb">
+          <button type="button" data-v="-1">内角</button>
+          <button type="button" data-v="0">なし</button>
+          <button type="button" data-v="1">外角</button>
+        </div>
+      </div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="optCircles"> 2つの円を表示</label>
+        <label class="chk"><input type="checkbox" id="optEye"> 球種で色分け</label>
+        <label class="chk"><input type="checkbox" id="optAuto"> 自動で次の球</label>
+      </div>
+      <div class="row">
+        <label for="optDiff" class="lab" style="margin:0">難易度</label>
+        <select id="optDiff">
+          <option value="1.8">ルーキー（球が遅い）</option>
+          <option value="1.35">標準</option>
+          <option value="1">リアル（実速度）</option>
+        </select>
+      </div>
+
+      <div class="res" aria-live="polite">
+        <div class="big" id="rTitle">クリックで開始</div>
+        <div class="sub" id="rSub">投手が投げ始めます</div>
+        <div class="kv">
+          <div>タイミング<b id="rT">—</b></div>
+          <div>当たった位置<b id="rS">—</b></div>
+          <div>打球速度<b id="rEV">—</b></div>
+          <div>打球角度<b id="rLA">—</b></div>
+          <div>方向<b id="rSP">—</b></div>
+          <div>飛距離<b id="rD">—</b></div>
+        </div>
+        <div class="xba">
+          <div class="kv" style="grid-template-columns:minmax(0,1fr);margin:0 0 6px"><div>この打球がヒットになる確率<b id="rX">—</b></div></div>
+          <div class="bar"><i id="rXb"></i></div>
+        </div>
+      </div>
+      <canvas id="field" aria-label="打球の行方"></canvas>
+      <div class="btns">
+        <button type="button" id="bChange">投手交代</button>
+        <button type="button" id="bReset">成績リセット</button>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<section class="band" style="margin-top:28px">
+  <div class="wrap">
+    <h2>成績</h2>
+    <div class="stats" id="stats"></div>
+    <div class="log" id="log"></div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>パラメータ調整</h2>
+    <div class="tune">
+      <label><span>打者 Contact（PCIの大きさ・タイミングの幅）<b id="vcontact"></b></span><input type="range" id="contact" min="0" max="1" step="0.05"></label>
+      <label><span>打者 Power（打球速度の上限）<b id="vpower"></b></span><input type="range" id="power" min="0" max="1" step="0.05"></label>
+      <label><span>打者 Vision（外側の輪の広さ）<b id="vvision"></b></span><input type="range" id="vision" min="0" max="1" step="0.05"></label>
+      <label><span>投手 Control（ズレの円の小ささ）<b id="vcontrol"></b></span><input type="range" id="control" min="0" max="1" step="0.05"></label>
+      <label><span>投手 球速（ストレート km/h）<b id="vvelo"></b></span><input type="range" id="velo" min="125" max="165" step="1"></label>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>このプロトタイプのモデル</h2>
+    <div class="model">
+      <div><h3>投手：狙い＋ズレの円</h3><p>投手は狙った点に向かって投げ、実行の質・Control・疲労・その球種を投げる頻度で決まる円の中に球がズレる。あまり投げない球種ほど円が大きい。</p></div>
+      <div><h3>打者：PCIの円＋タイミング</h3><p>位置のズレが打球角度と当たりの質に、時間のズレが方向と打球速度に効く。2つの軸が独立しているので、凡打の原因を説明できる。</p></div>
+      <div><h3>能力値は許容幅の倍率</h3><p>Contactは円とタイミングの幅を、Visionは外側の輪を広げる。打球の結果を直接決めないので、腕前の手応えが残る。</p></div>
+      <div><h3>結果と入力の評価を分ける</h3><p>「パーフェクト」でもアウトになることはある。だから打球速度・角度・ヒット確率を毎球出し、良い打球だったことを納得できるようにした。</p></div>
+    </div>
+<pre>投手  r = (0.02 + 0.14×(1−Control)) × (1.5 − q) × 投げる頻度の係数 × 疲労係数
+      到達点 = 狙った点 + 正規分布ノイズ(r/2)
+打者  PCI半径 R = 0.075 + 0.06×Contact [m]   外側の輪 = R × (1.1 + 0.35×Vision)
+      タイミングの幅 σ = 38ms × (0.8 + 0.4×Contact) × スイング係数
+      当たりの質 q = 位置の質(距離/R) × exp(−(dt / 1.2σ)²)
+打球  打球速度 = 55 + (上限 − 55) × q^0.7   上限 = 145 + 35×Power [km/h]
+      打球角度 = 14° + 55° × (縦のズレ/R)    方向 = 28° × dt/σ + 10° × (横のズレ/R)
+守備  ゴロ：内野手との角度差が守備範囲を超えたら安打
+      フライ・ライナー：野手の到達距離 = 走速 × (滞空時間 − 反応時間) が落下点まで届けばアウト</pre>
+  </div>
+</section>
+
+<footer class="wrap">数値はすべて検証用の仮の値です。実在の選手やチームのデータは使っていません。</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),cx=cv.getContext('2d'),fm=$('field'),fx=fm.getContext('2d'),stage=$('stage');
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const gauss=()=>{let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+const D2R=Math.PI/180;
+
+const PITCHES=[
+  {n:'ストレート',dv:0,brk:[.04,.10],use:.5,col:'#ffffff'},
+  {n:'スライダー',dv:-15,brk:[.24,-.06],use:.25,col:'#ff6a5f'},
+  {n:'カーブ',dv:-28,brk:[.14,-.38],use:.1,col:'#6ee3a0'},
+  {n:'チェンジアップ',dv:-20,brk:[-.12,-.2],use:.15,col:'#ffd95e'}
+];
+const SW={c:{n:'ミート',t:1.35,ev:.88},n:{n:'通常',t:1,ev:1},p:{n:'強振',t:.7,ev:1.08}};
+const ZX=.2159,ZB=.46,ZT=1.07,BR=.037,REL={x:-.45,y:1.8,z:17};
+const HIT=['','単打','二塁打','三塁打','本塁打'];
+
+let P,S,G;
+const defP=()=>({contact:.6,power:.6,vision:.5,control:.6,velo:150,diff:1.35,eye:false,circles:true,auto:false,swing:'n',ambush:0});
+const defS=()=>({pa:0,ab:0,h:0,hr:0,bb:0,k:0,pxp:0,pxpH:0,ev:0,evN:0,hard:0,xh:0,log:[]});
+const defG=()=>({inn:1,o:0,b:0,s:0,runs:0,bases:[false,false,false],pc:0});
+
+let st='idle',pitch=null,swing=null,res=null,resAt=0,pci={x:0,y:.76},batT=-1e9;
+const keys={};
+
+/* ---------- 投手 ---------- */
+function makePitch(){
+  const w=PITCHES.map(p=>{let x=p.use;if(G.s===2&&p.dv<-10)x*=1.5;if(G.b===3&&p.dv===0)x*=1.8;return x});
+  let r=Math.random()*w.reduce((a,b)=>a+b),i=0;while(r>w[i]){r-=w[i];i++}
+  const p=PITCHES[i];
+  let pz=.6+(G.b===3?.25:0)-(G.s===2&&G.b<2?.18:0);
+  let tx,ty;
+  if(Math.random()<pz){tx=(Math.random()*2-1)*ZX*.9;ty=ZB+.05+Math.random()*(ZT-ZB-.1)}
+  else if(p.dv===0){ if(Math.random()<.5){tx=(Math.random()*2-1)*ZX;ty=ZT+.06+Math.random()*.14}else{tx=ZX+.05+Math.random()*.12;ty=ZB+Math.random()*(ZT-ZB)} }
+  else{tx=(p.dv===-20?-1:1)*(ZX+.03+Math.random()*.14)*(Math.random()<.75?1:-1);ty=ZB-.16+Math.random()*.24}
+  const q=clamp(.7+.18*gauss(),0,1);
+  const usage=1+(.5-p.use)*.8,fat=1+Math.max(0,G.pc-70)/50;
+  const rr=(.02+.14*(1-P.control))*(1.5-q)*usage*fat;
+  const fin={x:tx+gauss()*rr/2,y:ty+gauss()*rr/2};
+  const v=P.velo+p.dv+gauss()*1.5-Math.max(0,G.pc-70)*.05;
+  const T=17/(v/3.6)*P.diff*1000;
+  return {p,tgt:{x:tx,y:ty},fin,r:rr,q,v,T};
+}
+
+/* ---------- 打撃判定 ---------- */
+const pciR=()=>.075+.06*P.contact;
+const sigma=()=>38*(.8+.4*P.contact)*SW[P.swing].t;
+
+function resolve(){
+  const p=pitch,b=p.fin;let R=pciR(),sg=sigma(),amb='';
+  if(P.ambush){const ok=(P.ambush<0)===(b.x<0);R*=ok?1.25:.75;sg*=ok?1.1:.85;amb=ok?'予測的中':'予測外れ'}
+  const Rv=R*(1.1+.35*P.vision);
+  const inZ=Math.abs(b.x)<=ZX+BR&&b.y>=ZB-BR&&b.y<=ZT+BR;
+  const r={p,inZ,amb,R,Rv,sg,pci:swing?swing.pci:{...pci}};
+  if(!swing){r.kind='take';r.call=inZ?'見逃しストライク':'ボール';return r}
+  const dt=swing.ts-p.arrive,a=Math.abs(dt);r.dt=dt;
+  r.tl=a<=.35*sg?'パーフェクト':a<=sg?'グッド':a<=2*sg?(dt<0?'早い':'遅い'):a<=2.6*sg?(dt<0?'かなり早い':'かなり遅い'):(dt<0?'早すぎ':'遅すぎ');
+  const dx=b.x-swing.pci.x,dy=b.y-swing.pci.y,d=Math.hypot(dx,dy);
+  r.sl=d<=.3*R?'芯':d<=R?'当たり':d<=Rv?'かすり':'外れ';
+  if(a>2.6*sg||d>Rv){r.kind='whiff';r.call='空振り';return r}
+  const qs=d<=.3*R?1:d<=R?1-.55*(d-.3*R)/(.7*R):.25*(1-(d-R)/(Rv-R));
+  const qt=Math.exp(-((dt/(1.2*sg))**2)),q=qs*qt;
+  r.q=q;r.pxp=a<=.35*sg&&d<=.3*R;
+  const evMax=145+35*P.power;
+  r.ev=Math.max(40,(55+(evMax-55)*q**.7)*SW[P.swing].ev+gauss()*3*(1.3-q));
+  const dyR=clamp(dy/R,-1.4,1.4);
+  r.la=14+55*dyR+gauss()*5*(1.4-q)+(qs<.3?Math.sign(dyR||1)*18:0);
+  r.sp=clamp(28*dt/sg+10*clamp(dx/R,-1.5,1.5)+gauss()*6*(1.3-q),-80,80);
+  Object.assign(r,field(r.ev,r.la,r.sp));
+  if(r.sl==='かすり'&&Math.random()<.7){r.foul=true;r.land=polar(15,r.sp>0?60:-60)}
+  if(r.foul){r.kind='foul';r.call='ファウル';return r}
+  let h=0;for(let i=0;i<120;i++)if(field(r.ev,r.la,r.sp).hit)h++;
+  r.xba=h/120;r.kind='inplay';r.call=r.text;
+  return r;
+}
+
+/* ---------- 守備（簡易） ---------- */
+const FIELDERS=[[-35,30,7,.35],[-12,43,7,.35],[12,43,7,.35],[35,30,7,.35],[-28,88,7.8,.45],[0,97,7.8,.45],[28,88,7.8,.45]];
+const polar=(d,a)=>({x:d*Math.sin(a*D2R),y:d*Math.cos(a*D2R)});
+const fenceAt=a=>98+24*Math.cos(a*2*D2R);
+function field(ev,la,sp){
+  const o={hit:false,bases:0,foul:false,catcher:-1};
+  if(Math.abs(sp)>45){o.foul=true;o.text='ファウル';o.dist=20;o.land=polar(20,sp);return o}
+  const v=ev/3.6,rad=la*D2R;
+  if(la<10){
+    o.type='ゴロ';
+    const gap=Math.min(...[-33,-13,13,33].map(a=>Math.abs(a+gauss()*2.5-sp)));
+    const reach=Math.max(2.5,9-(ev-110)/12)+gauss()*.8;
+    o.dist=Math.min(62,10+ev*.3);o.land=polar(o.dist,sp);
+    if(gap>reach||(ev<80&&Math.random()<.18)){o.hit=true;o.bases=(Math.abs(sp)>38&&ev>150)?2:1}
+    else o.catcher=[-33,-13,13,33].reduce((bi,a,i,arr)=>Math.abs(a-sp)<Math.abs(arr[bi]-sp)?i:bi,0);
+  }else{
+    o.type=la<25?'ライナー':la<50?'フライ':'ポップフライ';
+    o.dist=Math.max(6,v*v*Math.sin(2*rad)/9.8*.7);o.hang=2*v*Math.sin(rad)/9.8*.8;
+    o.land=polar(o.dist,sp);
+    const fence=fenceAt(sp);
+    if(o.dist>=fence&&la<50){o.hit=true;o.bases=4}
+    else{
+      let best=-1,bm=1e9;
+      FIELDERS.forEach((f,i)=>{const fp=polar(f[1]+gauss()*5,f[0]+gauss()*3);const need=Math.hypot(fp.x-o.land.x,fp.y-o.land.y);const reach=(f[2]+gauss()*.4)*Math.max(0,o.hang-f[3]-Math.abs(gauss())*.15);const m=need-reach;if(m<bm){bm=m;best=i}});
+      if(bm<=0)o.catcher=best;
+      else{o.hit=true;o.bases=o.dist>fence-12||o.dist>96?((o.dist>104&&Math.abs(sp)<32&&Math.random()<.25)?3:2):1}
+    }
+  }
+  o.text=o.hit?HIT[o.bases]:o.type+'アウト';
+  return o;
+}
+
+/* ---------- 試合の進行 ---------- */
+function apply(r){
+  G.pc++;
+  let line=`${G.b}-${G.s} ${r.p.p.n} ${Math.round(r.p.v)}km/h → `;
+  if(r.kind==='take'){if(r.inZ)strike();else ball()}
+  else if(r.kind==='whiff')strike();
+  else if(r.kind==='foul'){if(G.s<2)G.s++}
+  else{
+    S.pa++;S.ab++;S.ev+=r.ev;S.evN++;if(r.ev>=153)S.hard++;S.xh+=r.xba;
+    if(r.pxp){S.pxp++;if(r.hit)S.pxpH++}
+    if(r.hit)advance(r.bases);else out();
+    G.b=G.s=0;
+  }
+  line+=r.call+(r.kind==='inplay'?`（${Math.round(r.ev)}km/h・${Math.round(r.la)}°）`:'');
+  S.log.unshift(line);S.log.length=Math.min(S.log.length,10);
+}
+function strike(){G.s++;if(G.s>=3){S.k++;S.pa++;S.ab++;G.b=G.s=0;out()}}
+function ball(){G.b++;if(G.b>=4){S.bb++;S.pa++;G.b=G.s=0;const bs=G.bases;if(bs[0]){if(bs[1]){if(bs[2])G.runs++;bs[2]=true}bs[1]=true}bs[0]=true}}
+function out(){G.o++;if(G.o>=3){G.o=0;G.inn++;G.bases=[false,false,false]}}
+function advance(n){
+  S.h++;if(n===4)S.hr++;
+  const nb=[false,false,false];
+  for(let i=2;i>=0;i--)if(G.bases[i]){const t=i+n;if(t>=3)G.runs++;else nb[t]=true}
+  if(n>=4)G.runs++;else nb[n-1]=true;
+  G.bases=nb;
+}
+
+/* ---------- 入力 ---------- */
+function act(){
+  const now=performance.now();
+  if(st==='idle'||st==='result'){startPitch();return}
+  if(st==='pitch'&&now>=pitch.release&&!swing){swing={ts:now,pci:{...pci}};batT=now}
+}
+function startPitch(){pitch=makePitch();const now=performance.now();pitch.release=now+900;pitch.arrive=pitch.release+pitch.T;swing=null;res=null;st='pitch';showRes()}
+function toZone(px,py){const L=layout();return{x:(px-L.cx)/L.S,y:L.hc-(py-L.cy)/L.S}}
+function setPci(z){pci.x=clamp(z.x,-.5,.5);pci.y=clamp(z.y,.25,1.35)}
+let drag=null;
+stage.addEventListener('pointermove',e=>{
+  const b=stage.getBoundingClientRect(),px=e.clientX-b.left,py=e.clientY-b.top;
+  if(e.pointerType==='mouse')setPci(toZone(px,py));
+  else if(drag){const L=layout();pci.x=clamp(drag.x+(px-drag.px)/L.S*1.3,-.5,.5);pci.y=clamp(drag.y-(py-drag.py)/L.S*1.3,.25,1.35)}
+});
+stage.addEventListener('pointerdown',e=>{
+  const b=stage.getBoundingClientRect(),px=e.clientX-b.left,py=e.clientY-b.top;
+  if(e.pointerType==='mouse'){setPci(toZone(px,py));act()}
+  else{drag={px,py,x:pci.x,y:pci.y};stage.setPointerCapture(e.pointerId);if(st!=='pitch')act()}
+});
+stage.addEventListener('pointerup',()=>{drag=null});
+stage.addEventListener('pointercancel',()=>{drag=null});
+$('swingBtn').addEventListener('pointerdown',e=>{e.preventDefault();act()});
+addEventListener('keydown',e=>{
+  if(e.target.closest('input,select'))return;
+  const k=e.key.toLowerCase();
+  if(k===' '){e.preventDefault();if(!e.repeat)act();return}
+  if(k==='1')setSwing('c');if(k==='2')setSwing('n');if(k==='3')setSwing('p');
+  if(k==='q')setAmb(-1);if(k==='w')setAmb(0);if(k==='e')setAmb(1);
+  if(k.startsWith('arrow')){e.preventDefault()}
+  keys[k]=true;
+});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+
+function setSwing(v){P.swing=v;syncUI()}
+function setAmb(v){P.ambush=v;syncUI()}
+$('segSwing').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setSwing(b.dataset.v)});
+$('segAmb').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setAmb(+b.dataset.v)});
+$('optCircles').addEventListener('change',e=>{P.circles=e.target.checked});
+$('optEye').addEventListener('change',e=>{P.eye=e.target.checked});
+$('optAuto').addEventListener('change',e=>{P.auto=e.target.checked});
+$('optDiff').addEventListener('change',e=>{P.diff=+e.target.value});
+['contact','power','vision','control','velo'].forEach(id=>$(id).addEventListener('input',e=>{P[id]=+e.target.value;syncUI()}));
+$('bChange').addEventListener('click',()=>{G.pc=0;S.log.unshift('— 投手交代 —');renderStats()});
+$('bReset').addEventListener('click',()=>{S=defS();G=defG();st='idle';res=null;showRes();renderStats()});
+
+function syncUI(){
+  document.querySelectorAll('#segSwing button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===P.swing));
+  document.querySelectorAll('#segAmb button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===P.ambush));
+  $('optCircles').checked=P.circles;$('optEye').checked=P.eye;$('optAuto').checked=P.auto;$('optDiff').value=String(P.diff);
+  ['contact','power','vision','control','velo'].forEach(id=>{$(id).value=P[id];$('v'+id).textContent=id==='velo'?P[id]+' km/h':Math.round(P[id]*100)});
+}
+
+/* ---------- 結果表示 ---------- */
+function showRes(){
+  const r=res,set=(id,t)=>{$(id).textContent=t};
+  if(!r){set('rTitle',st==='idle'?'クリックで開始':'投球中…');set('rSub',st==='idle'?'投手が投げ始めます':'PCIを合わせてスイング');['rT','rS','rEV','rLA','rSP','rD','rX'].forEach(i=>set(i,'—'));$('rXb').style.width='0';drawField(null,0);return}
+  $('rTitle').textContent=r.call;
+  if(r.pxp){const s=document.createElement('span');s.className='badge';s.textContent='PERFECT-PERFECT';$('rTitle').append(s)}
+  set('rSub',[`${r.p.p.n} ${Math.round(r.p.v)}km/h`,r.inZ?'ストライクゾーン':'ボールゾーン',r.amb].filter(Boolean).join('・'));
+  set('rT',r.tl?`${r.tl}（${r.dt>0?'+':''}${Math.round(r.dt)}ms）`:'—');
+  set('rS',r.sl||'—');
+  const ip=r.ev!=null;
+  set('rEV',ip?Math.round(r.ev)+' km/h':'—');set('rLA',ip?Math.round(r.la)+'°':'—');
+  set('rSP',ip?(Math.abs(r.sp)<8?'センター':r.sp<0?'レフト方向':'ライト方向')+(Math.abs(r.sp)>45?'（ファウル）':''):'—');
+  set('rD',ip&&!r.foul?Math.round(r.dist)+' m':'—');
+  set('rX',r.xba!=null?Math.round(r.xba*100)+'%':'—');$('rXb').style.width=(r.xba!=null?r.xba*100:0)+'%';
+}
+function renderStats(){
+  const avg=S.ab?(S.h/S.ab).toFixed(3).replace(/^0/,''):'.000',xavg=S.ab?(S.xh/S.ab).toFixed(3).replace(/^0/,''):'.000';
+  const items=[
+    ['打率',avg,`${S.ab}打数 ${S.h}安打`,1],
+    ['期待打率',xavg,'打球の質から見た打率'],
+    ['本塁打',S.hr,`三振 ${S.k}・四球 ${S.bb}`],
+    ['平均打球速度',S.evN?Math.round(S.ev/S.evN)+'':'—','km/h（前に飛んだ打球）'],
+    ['強い打球の割合',S.evN?Math.round(S.hard/S.evN*100)+'%':'—','153km/h以上'],
+    ['PERFECT-PERFECT',S.pxp,S.pxp?`うちヒット ${S.pxpH}（${Math.round(S.pxpH/S.pxp*100)}%）`:'芯×タイミング完璧',1]
+  ];
+  $('stats').innerHTML=items.map(i=>`<div class="stat${i[3]?' hot':''}"><small>${i[0]}</small><div class="big">${i[1]}</div><small>${i[2]}</small></div>`).join('');
+  $('log').innerHTML=S.log.map(l=>`<div>${l.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c])}</div>`).join('');
+}
+
+/* ---------- 描画：打席 ---------- */
+let W=0,H=0,dpr=1;
+function layout(){const S=W*.38;return{S,cx:W/2,cy:H*.30,hc:1.3,D:2.2}}
+function proj(x,y,z){const L=layout(),f=L.D/(L.D+z);return{x:L.cx+x*L.S*f,y:L.cy-(y-L.hc)*L.S*f,f}}
+const ro=new ResizeObserver(()=>{dpr=devicePixelRatio||1;const b=stage.getBoundingClientRect();W=b.width;H=b.height;cv.width=W*dpr;cv.height=H*dpr;const fb=fm.getBoundingClientRect();fm.width=fb.width*dpr;fm.height=fb.height*dpr;drawField(res,1)});
+ro.observe(stage);ro.observe(fm);
+
+function drawScene(now){
+  const c=cx,L=layout();
+  c.setTransform(dpr,0,0,dpr,0,0);
+  // 空とスタンド
+  let g=c.createLinearGradient(0,0,0,L.cy);g.addColorStop(0,'#020a07');g.addColorStop(1,'#0b261c');
+  c.fillStyle=g;c.fillRect(0,0,W,L.cy);
+  for(let i=0;i<4;i++){const x=W*(.12+.25*i),y=H*.05;const rg=c.createRadialGradient(x,y,0,x,y,W*.12);rg.addColorStop(0,'rgba(255,255,240,.55)');rg.addColorStop(1,'rgba(255,255,240,0)');c.fillStyle=rg;c.fillRect(x-W*.12,0,W*.24,W*.2);c.fillStyle='#fffbe6';c.fillRect(x-10,y-4,20,8)}
+  c.fillStyle='#14201b';c.fillRect(0,H*.14,W,L.cy-H*.14);
+  c.fillStyle='rgba(243,239,228,.08)';for(let y=H*.15;y<L.cy-6;y+=5)for(let x=(y*7)%9;x<W;x+=9)c.fillRect(x,y,2,2);
+  // 外野フェンス
+  const fT=proj(0,3,120).y,fB=proj(0,0,120).y;
+  c.fillStyle='#0d4a36';c.fillRect(0,fT,W,fB-fT+1);c.fillStyle='#f3efe4';c.fillRect(0,fT,W,1.5);
+  // 芝
+  const gy=fB;
+  for(let i=0;i<14;i++){const z1=120*Math.pow(.62,i),z2=120*Math.pow(.62,i+1);const y1=proj(0,0,z1).y,y2=proj(0,0,z2).y;c.fillStyle=i%2?'#14573d':'#186447';c.fillRect(0,y1,W,y2-y1+1)}
+  c.fillStyle='#186447';c.fillRect(0,proj(0,0,120*Math.pow(.62,14)).y,W,H);
+  // マウンド
+  const m=proj(0,0,18.44),mr=2.7*L.S*m.f;
+  c.fillStyle='#b5643a';c.beginPath();c.ellipse(m.x,m.y,mr,mr*.32,0,0,7);c.fill();
+  c.fillStyle='#f3efe4';c.fillRect(m.x-mr*.18,m.y-1,mr*.36,2);
+  // ホーム周り
+  const hp=proj(0,0,0);
+  c.fillStyle='#b5643a';c.beginPath();c.ellipse(hp.x,hp.y+L.S*.1,L.S*1.7,L.S*.38,0,0,7);c.fill();
+  c.strokeStyle='rgba(243,239,228,.75)';c.lineWidth=2;
+  [[-1.45,-.35],[.35,1.45]].forEach(([a,b])=>{const p1=proj(a,0,-.9),p2=proj(b,0,-.9),p3=proj(b,0,.9),p4=proj(a,0,.9);c.beginPath();c.moveTo(p1.x,p1.y);c.lineTo(p2.x,p2.y);c.lineTo(p3.x,p3.y);c.lineTo(p4.x,p4.y);c.closePath();c.stroke()});
+  const pl=[[-.2159,0],[.2159,0],[.2159,-.22],[0,-.43],[-.2159,-.22]].map(([x,z])=>proj(x,0,z));
+  c.fillStyle='#f3efe4';c.beginPath();pl.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));c.closePath();c.fill();
+  // 投手
+  drawPitcher(now);
+  // ストライクゾーン
+  const z1=proj(-ZX,ZT,0),z2=proj(ZX,ZB,0);
+  c.strokeStyle='rgba(243,239,228,.35)';c.lineWidth=1.5;c.strokeRect(z1.x,z1.y,z2.x-z1.x,z2.y-z1.y);
+  c.strokeStyle='rgba(243,239,228,.12)';c.beginPath();for(let i=1;i<3;i++){const x=z1.x+(z2.x-z1.x)*i/3,y=z1.y+(z2.y-z1.y)*i/3;c.moveTo(x,z1.y);c.lineTo(x,z2.y);c.moveTo(z1.x,y);c.lineTo(z2.x,y)}c.stroke();
+  // 結果：2つの円
+  if(st==='result'&&res&&P.circles)drawCircles(res);
+  // ボール
+  drawBall(now);
+  // 打者
+  drawBatter(now);
+  // PCI
+  const pp=st==='result'&&res?res.pci:pci;drawPCI(pp,st==='result'&&res?res:null);
+  drawBoard();
+  if(st==='result'&&res)drawBanner(res);
+  if(st==='idle'){c.fillStyle='rgba(4,20,13,.55)';c.fillRect(0,0,W,H);c.fillStyle='#f3efe4';c.textAlign='center';c.font=`${Math.max(22,W*.045)}px "Dela Gothic One",sans-serif`;c.fillText('クリック／タップで開始',W/2,H*.48);c.font=`${Math.max(13,W*.02)}px "Noto Sans JP",sans-serif`;c.fillText('PCIを球に重ねて、タイミングよくスイング',W/2,H*.48+Math.max(26,W*.045))}
+}
+function drawPitcher(now){
+  const c=cx,L=layout(),b=proj(0,0,18.44),s=L.S*b.f;
+  let ph=0;if(st==='pitch')ph=clamp(1-(pitch.release-now)/900,0,1.2);
+  const x=b.x-.1*s,y=b.y;
+  c.fillStyle='#e9e4d6';c.fillRect(x-.18*s,y-1.75*s,.36*s,.95*s);
+  c.fillStyle='#ccc5b3';c.fillRect(x-.16*s,y-.85*s,.12*s,.85*s);c.fillRect(x+.04*s,y-.85*s,.12*s,.85*s);
+  c.fillStyle='#e0b48f';c.beginPath();c.arc(x,y-1.9*s,.13*s,0,7);c.fill();
+  c.fillStyle='#e5392f';c.fillRect(x-.15*s,y-2.04*s,.3*s,.08*s);
+  const ang=ph<.7?(-.3-ph*3.4):(-2.7+(ph-.7)*7);
+  c.strokeStyle='#e9e4d6';c.lineWidth=Math.max(2,.09*s);c.lineCap='round';
+  c.beginPath();c.moveTo(x-.15*s,y-1.65*s);c.lineTo(x-.15*s+Math.cos(ang+Math.PI/2)*.6*s,y-1.65*s+Math.sin(ang+Math.PI/2)*.6*s);c.stroke();
+}
+function ballPos(u){
+  const p=pitch,e=p.fin,k=p.p.brk;
+  return{x:REL.x+(e.x-k[0]-REL.x)*u+k[0]*u*u,y:REL.y+(e.y-k[1]-REL.y)*u+k[1]*u*u,z:REL.z*(1-u)};
+}
+function drawBall(now){
+  if(!pitch)return;let u;
+  if(st==='pitch'){if(now<pitch.release)return;u=(now-pitch.release)/pitch.T}
+  else if(st==='result')u=1;else return;
+  const c=cx,L=layout();
+  if(u>1.25)return;
+  const bp=ballPos(Math.min(u,1.25)),p=proj(bp.x,bp.y,bp.z),r=Math.max(2,BR*L.S*p.f);
+  if(st==='result'&&res&&res.kind!=='take'&&res.kind!=='whiff')c.globalAlpha=.85;
+  c.fillStyle=P.eye?pitch.p.col:'#ffffff';c.beginPath();c.arc(p.x,p.y,r,0,7);c.fill();
+  if(r>5){c.strokeStyle='#e5392f';c.lineWidth=1.2;c.beginPath();c.arc(p.x-r*.9,p.y,r*.75,-.8,.8);c.stroke();c.beginPath();c.arc(p.x+r*.9,p.y,r*.75,Math.PI-.8,Math.PI+.8);c.stroke()}
+  c.globalAlpha=1;
+}
+function drawPCI(pp,r){
+  const c=cx,L=layout();let R=pciR();
+  if(r)R=r.R;
+  const p=proj(pp.x,pp.y,0),Rp=R*L.S,Rv=(r?r.Rv:R*(1.1+.35*P.vision))*L.S;
+  c.strokeStyle='rgba(243,239,228,.35)';c.setLineDash([4,5]);c.lineWidth=1.5;c.beginPath();c.arc(p.x,p.y,Rv,0,7);c.stroke();c.setLineDash([]);
+  c.strokeStyle='#f3efe4';c.lineWidth=2.5;c.beginPath();c.arc(p.x,p.y,Rp,0,7);c.stroke();
+  c.fillStyle='rgba(243,239,228,.12)';c.beginPath();c.arc(p.x,p.y,Rp*.3,0,7);c.fill();
+  c.strokeStyle='#e5392f';c.lineWidth=2;c.beginPath();c.arc(p.x,p.y,Rp*.3,0,7);c.stroke();
+  c.fillStyle='#f3efe4';c.beginPath();c.arc(p.x,p.y,2.5,0,7);c.fill();
+}
+function drawCircles(r){
+  const c=cx,L=layout(),t=proj(r.p.tgt.x,r.p.tgt.y,0),rr=r.p.r*L.S;
+  c.fillStyle='rgba(229,57,47,.16)';c.beginPath();c.arc(t.x,t.y,rr,0,7);c.fill();
+  c.strokeStyle='#e5392f';c.setLineDash([6,4]);c.lineWidth=2;c.beginPath();c.arc(t.x,t.y,rr,0,7);c.stroke();c.setLineDash([]);
+  c.beginPath();c.moveTo(t.x-7,t.y-7);c.lineTo(t.x+7,t.y+7);c.moveTo(t.x+7,t.y-7);c.lineTo(t.x-7,t.y+7);c.stroke();
+  const f=proj(r.p.fin.x,r.p.fin.y,0);
+  c.strokeStyle='rgba(229,57,47,.7)';c.lineWidth=1;c.beginPath();c.moveTo(t.x,t.y);c.lineTo(f.x,f.y);c.stroke();
+  c.fillStyle='#ffb3ad';c.font='12px "Noto Sans JP",sans-serif';c.textAlign='left';
+  c.fillText('投手の狙いとズレの円',t.x+rr+6,t.y-rr*.4);
+}
+function drawBatter(now){
+  const c=cx,L=layout(),base=proj(-1.0,0,-.2),s=L.S*base.f*.62,x=base.x,y=base.y;
+  const sw=clamp((now-batT)/170,0,1);c.globalAlpha=.6;
+  c.fillStyle='#d9d3c3';
+  c.fillRect(x-.16*s,y-.95*s,.13*s,.95*s);c.fillRect(x+.06*s,y-.95*s,.13*s,.95*s);
+  c.fillStyle='#eee9dc';c.fillRect(x-.22*s,y-1.55*s,.46*s,.66*s);
+  c.fillStyle='#e5392f';c.beginPath();c.arc(x+.02*s,y-1.72*s,.16*s,Math.PI,0);c.fill();c.fillRect(x-.14*s,y-1.74*s,.34*s,.1*s);
+  const hx=x+.2*s,hy=y-1.35*s,a=sw>0&&sw<1?(-2.1+sw*3.6):(sw>=1&&now-batT<600?1.5:-2.1),len=.86*s;
+  c.strokeStyle='#c98f55';c.lineWidth=Math.max(4,.06*s);c.lineCap='round';
+  c.beginPath();c.moveTo(hx,hy);c.lineTo(hx+Math.cos(a)*len,hy+Math.sin(a)*len);c.stroke();c.globalAlpha=1;
+}
+function drawBoard(){
+  const c=cx,x=12,y=12,w=Math.min(210,W*.36),h=74;
+  c.fillStyle='rgba(4,20,13,.82)';c.fillRect(x,y,w,h);
+  c.fillStyle='#f3efe4';c.textAlign='left';c.font='14px "Noto Sans JP",sans-serif';
+  c.fillText(`${G.inn}回  得点 ${G.runs}`,x+10,y+21);
+  const dots=(lab,n,max,col,yy)=>{c.fillStyle='#b4c6ba';c.font='12px system-ui';c.fillText(lab,x+10,yy+4);for(let i=0;i<max;i++){c.fillStyle=i<n?col:'rgba(243,239,228,.18)';c.beginPath();c.arc(x+28+i*14,yy,5,0,7);c.fill()}};
+  dots('B',G.b,3,'#6ee3a0',y+38);dots('S',G.s,2,'#ffd95e',y+52);dots('O',G.o,2,'#e5392f',y+66);
+  const bx=x+w-34,by=y+48,q=9;
+  [[bx+q,by],[bx,by-q],[bx-q,by]].forEach((p,i)=>{c.fillStyle=G.bases[i]?'#f3efe4':'rgba(243,239,228,.2)';c.beginPath();c.moveTo(p[0],p[1]-6);c.lineTo(p[0]+6,p[1]);c.lineTo(p[0],p[1]+6);c.lineTo(p[0]-6,p[1]);c.closePath();c.fill()});
+  c.fillStyle='#b4c6ba';c.font='11px system-ui';c.textAlign='right';c.fillText(`投球数 ${G.pc}`,x+w-8,y+21);
+  c.textAlign='right';c.fillStyle='rgba(4,20,13,.82)';const lab=`${SW[P.swing].n}${P.ambush?(P.ambush<0?'・内角張り':'・外角張り'):''}`;c.font='13px "Noto Sans JP",sans-serif';const tw=c.measureText(lab).width+20;c.fillRect(W-12-tw,12,tw,28);c.fillStyle='#f3efe4';c.fillText(lab,W-22,31);
+}
+function drawBanner(r){
+  const c=cx;c.textAlign='center';
+  c.font=`${Math.max(22,W*.05)}px "Dela Gothic One",sans-serif`;
+  const t=r.call,tw=c.measureText(t).width+40,y=H*.16;
+  c.fillStyle=r.hit?'#e5392f':'rgba(4,20,13,.85)';c.fillRect(W/2-tw/2,y-Math.max(22,W*.05),tw,Math.max(22,W*.05)*1.35);
+  c.fillStyle='#f3efe4';c.fillText(t,W/2,y+2);
+  if(r.pxp){c.font=`${Math.max(12,W*.02)}px "Noto Sans JP",sans-serif`;c.fillStyle='#ffd95e';c.fillText('PERFECT-PERFECT',W/2,y+Math.max(20,W*.035))}
+}
+
+/* ---------- 描画：打球の行方 ---------- */
+function drawField(r,t){
+  const c=fx,w=fm.width/dpr,h=fm.height/dpr;if(!w)return;
+  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+  const sc=Math.min(h*.9/125,w*.48/92),ox=w/2,oy=h-10,P2=(x,y)=>[ox+x*sc,oy-y*sc];
+  c.fillStyle='#186447';c.beginPath();c.moveTo(ox,oy);for(let a=-45;a<=45;a+=3){const p=polar(fenceAt(a),a);c.lineTo(...P2(p.x,p.y))}c.closePath();c.fill();
+  c.strokeStyle='#f3efe4';c.lineWidth=2;c.beginPath();for(let a=-45;a<=45;a+=3){const p=polar(fenceAt(a),a);const q=P2(p.x,p.y);a===-45?c.moveTo(...q):c.lineTo(...q)}c.stroke();
+  c.fillStyle='#b5643a';c.beginPath();c.moveTo(ox,oy);for(let a=-45;a<=45;a+=5){const p=polar(29,a);c.lineTo(...P2(p.x,p.y))}c.closePath();c.fill();
+  c.fillStyle='#186447';c.beginPath();[[0,0],[19.4,19.4],[0,38.8],[-19.4,19.4]].forEach((p,i)=>{const q=P2(p[0]*.82,p[1]*.82);i?c.lineTo(...q):c.moveTo(...q)});c.closePath();c.fill();
+  c.strokeStyle='rgba(243,239,228,.6)';c.lineWidth=1;c.beginPath();c.moveTo(ox,oy);c.lineTo(...P2(-70,70));c.moveTo(ox,oy);c.lineTo(...P2(70,70));c.stroke();
+  FIELDERS.forEach((f,i)=>{let p=polar(f[1],f[0]);if(r&&r.catcher===i&&r.kind==='inplay'){const k=clamp(t,0,1);p={x:p.x+(r.land.x-p.x)*k,y:p.y+(r.land.y-p.y)*k}}const q=P2(p.x,p.y);c.fillStyle='#f3efe4';c.beginPath();c.arc(q[0],q[1],4.5,0,7);c.fill()});
+  if(r&&r.land&&(r.kind==='inplay'||r.kind==='foul')){
+    const k=clamp(t,0,1),e=P2(r.land.x*k,r.land.y*k);
+    c.strokeStyle=r.hit?'#e5392f':'#ffd95e';c.lineWidth=2.5;c.setLineDash(r.type==='ゴロ'?[]:[5,4]);
+    c.beginPath();c.moveTo(ox,oy);c.lineTo(...e);c.stroke();c.setLineDash([]);
+    c.fillStyle=r.hit?'#e5392f':'#ffd95e';c.beginPath();c.arc(e[0],e[1],5,0,7);c.fill();
+  }
+  c.fillStyle='#f3efe4';c.font='12px "Noto Sans JP",sans-serif';c.textAlign='left';c.fillText('打球の行方',8,16);
+}
+
+/* ---------- ループ ---------- */
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  const mv=.9*dt;
+  if(keys.arrowleft||keys.a)pci.x=clamp(pci.x-mv,-.5,.5);
+  if(keys.arrowright||keys.d)pci.x=clamp(pci.x+mv,-.5,.5);
+  if(keys.arrowup)pci.y=clamp(pci.y+mv,.25,1.35);
+  if(keys.arrowdown||keys.s)pci.y=clamp(pci.y-mv,.25,1.35);
+  if(st==='pitch'&&now>=pitch.arrive&&(swing||now>=pitch.arrive+2.8*sigma()*1.1+40)){
+    res=resolve();apply(res);st='result';resAt=now;showRes();renderStats();
+  }
+  if(st==='result'&&res){drawField(res,(now-resAt)/900);if(P.auto&&now-resAt>2200)startPitch()}
+  drawScene(now);
+  requestAnimationFrame(loop);
+}
+
+function start(d){
+  P=Object.assign(defP(),d&&d.P);S=Object.assign(defS(),d&&d.S);G=Object.assign(defG(),d&&d.G);
+  syncUI();showRes();renderStats();requestAnimationFrame(loop);
+}
+window.claude?.hot?.snapshot?.(()=>({P,S,G}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
